@@ -282,7 +282,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeMic = null;
   function startMic(target, btn) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR || !voiceOn()) return;
+    if (!SR || !btn || !voiceOn()) return;  // no mic button on screen for this field
     if (activeMic) {
       if (activeMic.target === target) return;
       activeMic.r.abort();
@@ -363,7 +363,7 @@ document.addEventListener("DOMContentLoaded", () => {
     [foodsSearch,foodsSearchMic],
     [addServing1,addServingMic],
     [foodsServingSize,foodsServingMic]
-  ].forEach(([i,b]) => b.addEventListener("click", () => {
+  ].filter(([,b]) => b).forEach(([i,b]) => b.addEventListener("click", () => {
     if (activeMic && activeMic.btn === b) activeMic.r.stop();
     else startMic(i, b);
   }));
