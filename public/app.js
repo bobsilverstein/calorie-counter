@@ -250,10 +250,51 @@ document.addEventListener("DOMContentLoaded", () => {
   function micAuto(input, btn) {
     input.addEventListener("focus", () => startMic(input, btn));
   }
+
+  // Plain-language reasons for a voice failure. "aborted" is deliberate, so it stays silent.
+  const VOICE_ERRORS = {
+    "not-allowed":         "Microphone blocked. Allow the microphone for this app.",
+    "service-not-allowed": "This browser blocks voice input for this app.",
+    "audio-capture":       "No microphone found.",
+    "network":             "Could not reach the speech service.",
+    "no-speech":           "No speech heard.",
+    "language-not-supported": "English voice input is not available."
+  };
+  let voiceMsgTimer = null;
+  function showVoiceError(code) {
+    let box = document.getElementById("voiceMsg");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "voiceMsg";
+      box.setAttribute("role", "status");
+      box.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:9999;" +
+        "background:#b91c1c;color:#fff;padding:10px 16px;border-radius:8px;font-size:16px;max-width:90%;text-align:center";
+      document.body.appendChild(box);
+    }
+    box.textContent = "Voice: " + (VOICE_ERRORS[code] || "Did not start.") + " (" + code + ")";
+    box.style.display = "block";
+    clearTimeout(voiceMsgTimer);
+    voiceMsgTimer = setTimeout(() => { box.style.display = "none"; }, 8000);
+  }
+
+  // Only one listening session at a time. A click on a field fires both
+  // pointerdown and focus, which used to start two sessions that collided.
+  let activeMic = null;
   function startMic(target, btn) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR || !voiceOn()) return;
+    if (activeMic) {
+      if (activeMic.target === target) return;
+      activeMic.r.abort();
+    }
     const r = new SR();
+    const session = { r, target };
+    activeMic = session;
+    const finish = () => {
+      if (activeMic === session) activeMic = null;
+      if (!activeMic || activeMic.btn !== btn) btn.textContent = "🎤";
+    };
+    session.btn = btn;
     btn.textContent = "🎙️";
     r.lang = "en-US";
     r.interimResults = false;
@@ -278,9 +319,12 @@ document.addEventListener("DOMContentLoaded", () => {
       target.dispatchEvent(new Event("input"));
       target.dispatchEvent(new Event("blur"));
     };
-    r.onerror = () => btn.textContent = "🎤";
-    r.onend = () => btn.textContent = "🎤";
-    try { r.start(); } catch { btn.textContent = "🎤"; }
+    r.onerror = e => {
+      finish();
+      if (e.error !== "aborted") showVoiceError(e.error || "unknown");
+    };
+    r.onend = finish;
+    try { r.start(); } catch (err) { finish(); showVoiceError(err.name || "unknown"); }
   }
 
   [
@@ -309,6 +353,20 @@ document.addEventListener("DOMContentLoaded", () => {
     [addServing2,addServingMic],
     [foodsServingSize,foodsServingMic]
     ].forEach(([i,b])=>micPointer(i,b));
+
+  // The microphone buttons themselves: click to listen, click again to stop.
+  [
+    [tefillinComment,tefillinMic],
+    [weightValue,weightMic],
+    [exerciseComment,exerciseMic],
+    [addSearch,addSearchMic],
+    [foodsSearch,foodsSearchMic],
+    [addServing1,addServingMic],
+    [foodsServingSize,foodsServingMic]
+  ].forEach(([i,b]) => b.addEventListener("click", () => {
+    if (activeMic && activeMic.btn === b) activeMic.r.stop();
+    else startMic(i, b);
+  }));
 
   const voiceSupported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   let voiceOff = false;
